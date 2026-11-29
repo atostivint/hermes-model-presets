@@ -1,0 +1,11 @@
+name: hermes-model-presets
+version: 0.1.0
+description: Model presets with precepts, per-conversation and per-project scopes, and reasoned refusals
+manifest_version: 2
+api_version: 1
+license: MIT
+homepage: https://github.com/atostivint/hermes-model-presets
+tags: [models, presets, policy]
+provides_hooks:
+  - pre_llm_call
+  - pre_tool_call
