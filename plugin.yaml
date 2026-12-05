@@ -1,5 +1,5 @@
 name: hermes-model-presets
-version: 0.2.0
+version: 0.2.1
 description: Model presets with precepts, per-conversation and per-project scopes, and reasoned refusals
 manifest_version: 2
 api_version: 1
@@ -9,3 +9,5 @@ tags: [models, presets, policy]
 provides_hooks:
   - pre_llm_call
   - pre_tool_call
+provides_tools:
+  - preset_request
