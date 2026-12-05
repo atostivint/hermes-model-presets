@@ -28,6 +28,11 @@ function PresetsPane(props) {
     load()
   }, [sessionId, cwd])
 
+  useEffect(() => {
+    const timer = setInterval(load, 3000)
+    return () => clearInterval(timer)
+  }, [sessionId, cwd])
+
   const act = async (path, body) => {
     await rest(path, {
       method: 'POST',
@@ -36,6 +41,10 @@ function PresetsPane(props) {
     })
     await load()
   }
+
+  const reply = (id, decision) => act('/reply', { id, decision })
+
+  const pending = (data.requests || []).filter((request) => request.status === 'pending')
 
   const toggle = (name) => act('/toggle', {
     scope: 'session',
@@ -55,6 +64,47 @@ function PresetsPane(props) {
         className: 'text-(--ui-text-tertiary)',
         children: 'Scope: ' + data.source + ' | active: ' + ((data.names || []).join(', ') || 'none'),
       }),
+      jsx('div', {
+        className: 'font-medium',
+        children: 'Demandes en attente',
+      }),
+      ...(pending.length
+        ? pending.map((request) => jsxs('div', {
+          className: 'flex flex-col gap-1 rounded border border-(--ui-border) p-2',
+          children: [
+            jsx('div', {
+              className: 'font-medium',
+              children: 'Approbation temporaire pour le preset ' + request.preset + ' (' + request.minutes + ' min)',
+            }),
+            jsx('div', {
+              className: 'text-(--ui-text-tertiary)',
+              children: "L'agent en cours peut terminer ; aucun nouvel agent n'utilisera ce preset après expiration.",
+            }),
+            jsx('div', {
+              className: 'text-(--ui-text-tertiary)',
+              children: request.id,
+            }),
+            jsxs('div', {
+              className: 'flex gap-2',
+              children: [
+                jsx('button', {
+                  type: 'button',
+                  onClick: () => reply(request.id, 'approve'),
+                  children: 'Approuver',
+                }),
+                jsx('button', {
+                  type: 'button',
+                  onClick: () => reply(request.id, 'refuse'),
+                  children: 'Refuser',
+                }),
+              ],
+            }),
+          ],
+        }))
+        : [jsx('div', {
+          className: 'text-(--ui-text-tertiary)',
+          children: '(aucune demande)',
+        })]),
       ...entries.map(([name, preset]) => jsxs('div', {
         className: 'flex flex-col gap-1 border-b border-(--ui-border) pb-2',
         children: [

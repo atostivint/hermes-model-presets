@@ -1,6 +1,6 @@
 # hermes-model-presets
 
-Hermes Agent plugin: model presets with precepts, per-conversation or per-project activation, reasoned refusals, a slash command and a Hermes Desktop pane.
+Hermes Agent plugin: model presets with precepts, per-conversation or per-project activation, reasoned refusals, temporary approvals, a slash command and a Hermes Desktop pane.
 
 ## Install
 
@@ -11,6 +11,16 @@ hermes plugins enable hermes-model-presets
 
 For local development, symlink or copy this folder into `~/.hermes/plugins/hermes-model-presets`.
 
+## Shipped presets
+
+- `opencode` (default): paid OpenCodeGo daily models `hy4-flash` and `deepseek-v4.1-flash`.
+- `gratuit`: always available, covers every free model with the wildcards `opencode/*-free` and `opencode-go/*-free` — new free models are included automatically.
+- `local`: local models only, no remote calls.
+- `mistral`: ACP models only (`acp-vibe/*`), never the direct Mistral API.
+- `pro-opencode` and `pro-mistral`: separate Pro presets, activated temporarily only.
+
+Entries in `allow` accept `*` (zero or more characters) and `?` (one character).
+
 ## Usage
 
 - `/preset` lists presets. `*` marks active in this conversation, `P` active in the project.
@@ -18,8 +28,14 @@ For local development, symlink or copy this folder into `~/.hermes/plugins/herme
 - `/preset off` disables all presets in this conversation.
 - `/preset inherit` removes the session override so the conversation inherits the project.
 - `/preset project NAME` and `/preset project off` target the project.
+- `/preset temp NAME [minutes]` activates a preset temporarily in this conversation.
+- `/preset request NAME [minutes]` asks for a native approval; `/preset requests`, `/preset approve [id]` and `/preset refuse [id]` manage pending requests.
 
 Several presets can be active at once: allowed models and precepts are the union of the active presets.
+
+## Temporary approval
+
+`preset_request` (agent tool) and `/preset request` create the same approval request. The card names the preset explicitly and states that the approval is temporary. Approving activates the preset for the current session only, until expiry (5 minutes by default). The running agent may finish, but no new agent or delegation may use the preset afterwards. The Hermes Desktop pane shows the same pending requests with Approve / Refuse buttons.
 
 ## Enforcement
 
@@ -30,7 +46,7 @@ State lives in `<hermes home>/plugin-data/hermes-model-presets/presets.json`, wh
 
 ## Desktop
 
-The unified package ships `desktop/plugin.js` and `dashboard/plugin_api.py`. The Desktop pane lets you enable/disable presets for the focused conversation and inherit the project.
+The unified package ships `desktop/plugin.js` and `dashboard/plugin_api.py`. The Desktop pane lets you enable/disable presets for the focused conversation, inherit the project, and answer temporary approval requests.
 
 ## Tests
 
