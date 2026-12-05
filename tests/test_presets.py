@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from presets import (
     active_names,
     create_request,
+    grant,
     instruction_text,
     is_expired,
     is_model_allowed,
@@ -17,6 +18,7 @@ from presets import (
     reply_request,
     resolve,
     refusal_text,
+    revoke,
     set_active,
     set_temporary,
     toggle,
@@ -104,6 +106,26 @@ class PresetsTests(unittest.TestCase):
         policy = resolve(self.dir, "ses_off")
         self.assertEqual(active_names(load_state(self.dir), {"enabled": False}), [])
         self.assertTrue(is_model_allowed(policy, policy["names"], "anything/at-all"))
+
+
+    def test_grant_and_revoke_time_limited_preset(self):
+        policy = grant(self.dir, "session", "ses_1", "pro", 15)
+        self.assertIn("pro", policy["names"])
+        self.assertIn("pro", policy["temporary"])
+        self.assertIn("Approbation temporaire", instruction_text(policy))
+        with self.assertRaises(ValueError):
+            grant(self.dir, "session", "ses_1", "pro", 1441)
+        policy = revoke(self.dir, "session", "ses_1", "pro")
+        self.assertEqual(policy["temporary"], {})
+        self.assertNotIn("pro", policy["names"])
+
+    def test_oracle_presets_are_preserved(self):
+        state = load_state(self.dir)
+        self.assertIn("pro", state["presets"])
+        self.assertIn("opencode-go/glm-5.4", state["presets"]["pro"]["allow"])
+        self.assertIn("bazzite/gpt-oss-20b-MXFP4", state["presets"]["local"]["allow"])
+        self.assertIn("pro-opencode", state["presets"])
+        self.assertIn("pro-mistral", state["presets"])
 
 
 if __name__ == "__main__":

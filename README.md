@@ -15,7 +15,8 @@ For local development, symlink or copy this folder into `~/.hermes/plugins/herme
 
 - `opencode` (default): paid OpenCodeGo daily models `hy4-flash` and `deepseek-v4.1-flash`.
 - `gratuit`: always available, covers every free model with the wildcards `opencode/*-free` and `opencode-go/*-free` — new free models are included automatically.
-- `local`: local models only, no remote calls.
+- `pro`: legacy broad OpenCodeGo catalogue (GLM 5.3/5.4 and other Pro models).
+- `local`: local models only (`bazzite/*` on Oracle, `ollama/*` elsewhere), no remote calls.
 - `mistral`: ACP models only (`acp-vibe/*`), never the direct Mistral API.
 - `pro-opencode` and `pro-mistral`: separate Pro presets, activated temporarily only.
 
@@ -28,7 +29,8 @@ Entries in `allow` accept `*` (zero or more characters) and `?` (one character).
 - `/preset off` disables all presets in this conversation.
 - `/preset inherit` removes the session override so the conversation inherits the project.
 - `/preset project NAME` and `/preset project off` target the project.
-- `/preset temp NAME [minutes]` activates a preset temporarily in this conversation.
+- `/preset grant NAME 15m` (or `2h`) gives a time-limited grant for one preset in this conversation; `/preset revoke [NAME]` removes it. `T` marks a time-limited preset in `/preset`.
+- `/preset temp NAME [minutes]` is an alias for `grant`.
 - `/preset request NAME [minutes]` asks for a native approval; `/preset requests`, `/preset approve [id]` and `/preset refuse [id]` manage pending requests.
 
 Several presets can be active at once: allowed models and precepts are the union of the active presets.

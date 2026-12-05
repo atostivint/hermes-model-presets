@@ -43,6 +43,8 @@ function PresetsPane(props) {
   }
 
   const reply = (id, decision) => act('/reply', { id, decision })
+  const grant = (name) => act('/grant', { scope: 'session', key: sessionId || '', name, minutes: 5 })
+  const revoke = (name) => act('/revoke', { scope: 'session', key: sessionId || '', name })
 
   const pending = (data.requests || []).filter((request) => request.status === 'pending')
 
@@ -110,17 +112,33 @@ function PresetsPane(props) {
         children: [
           jsx('div', {
             className: 'font-medium',
-            children: name + (data.names.includes(name) ? ' *' : ''),
+            children: name + (data.names.includes(name) ? ' *' : '')
+              + ((data.temporary && data.temporary[name]) ? ' T' : ''),
           }),
           jsx('div', {
             className: 'text-(--ui-text-tertiary)',
             children: String(preset.description || ''),
           }),
           ...(preset.instructions || []).map((line) => jsx('div', { children: '- ' + line })),
-          jsx('button', {
-            type: 'button',
-            onClick: () => toggle(name),
-            children: data.names.includes(name) ? 'Disable' : 'Enable',
+          jsxs('div', {
+            className: 'flex gap-2',
+            children: [
+              jsx('button', {
+                type: 'button',
+                onClick: () => toggle(name),
+                children: data.names.includes(name) ? 'Disable' : 'Enable',
+              }),
+              jsx('button', {
+                type: 'button',
+                onClick: () => grant(name),
+                children: 'Grant 5m',
+              }),
+              jsx('button', {
+                type: 'button',
+                onClick: () => revoke(name),
+                children: 'Revoke',
+              }),
+            ],
           }),
         ],
       })),

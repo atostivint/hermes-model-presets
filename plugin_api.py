@@ -8,10 +8,12 @@ try:
     from .presets import (
         active_names,
         create_request,
+        grant,
         inherit,
         load_state,
         pending_requests,
         reply_request,
+        revoke,
         resolve,
         set_active,
         set_temporary,
@@ -21,10 +23,12 @@ except ImportError:
     from presets import (
         active_names,
         create_request,
+        grant,
         inherit,
         load_state,
         pending_requests,
         reply_request,
+        revoke,
         resolve,
         set_active,
         set_temporary,
@@ -54,6 +58,7 @@ def state(session_id: str = "", directory: str = ""):
         "session_active": active_names(stored, stored["sessions"].get(session_id)),
         "project_active": active_names(stored, stored["projects"].get(directory)),
         "expires_at": policy.get("expires_at"),
+        "temporary": policy.get("temporary", {}),
         "requests": policy.get("requests", []),
     }
 
@@ -84,6 +89,24 @@ def temporary(body: dict):
 def request(body: dict):
     return create_request(
         _dir(), str(body.get("session_id", "")), str(body.get("name", "")), int(body.get("minutes", 5) or 5)
+    )
+
+
+@router.post("/grant")
+def grant_preset(body: dict):
+    return grant(
+        _dir(),
+        body.get("scope", "session"),
+        str(body.get("key", "")),
+        str(body.get("name", "")),
+        body.get("minutes", body.get("duration", 0)),
+    )
+
+
+@router.post("/revoke")
+def revoke_preset(body: dict):
+    return revoke(
+        _dir(), body.get("scope", "session"), str(body.get("key", "")), body.get("name")
     )
 
 

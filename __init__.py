@@ -1,5 +1,6 @@
 """Hermes plugin: model presets with precepts, reasoned refusals and temporary approvals."""
 
+import re
 from typing import Any
 
 from plugins.plugin_storage import plugin_data_dir
@@ -48,6 +49,14 @@ def _directory() -> str:
 
 def _key(session_id: str = "", session_key: str = "") -> str:
     return str(session_id or session_key or "local")
+
+
+def _duration(word: str) -> int | None:
+    match = re.fullmatch(r"(\d+)([mh]?)", str(word or "").strip())
+    if not match:
+        return None
+    value = int(match.group(1))
+    return value * 60 if match.group(2) == "h" else value
 
 
 def _policy(session_id: str = "", directory: str = "") -> dict:
@@ -115,8 +124,9 @@ def _preset(raw_args: str, *, session_id: str = "", session_key: str = "", platf
         lines = []
         session_active = presets.active_names(state, state["sessions"].get(key))
         project_active = presets.active_names(state, state["projects"].get(_directory()))
+        temporary_active = presets.resolve(data_dir(), key, _directory()).get("temporary", {})
         for preset_name, preset in state["presets"].items():
-            mark = "*" if preset_name in session_active else " "
+            mark = ("*" if preset_name in session_active else " ") + ("T" if preset_name in temporary_active else " ")
             project_mark = "P" if preset_name in project_active else " "
             precepts = " | ".join(preset.get("instructions", []))
             lines.append(mark + project_mark + " " + preset_name + " - " + str(preset.get("description", "")))
@@ -155,18 +165,27 @@ def _preset(raw_args: str, *, session_id: str = "", session_key: str = "", platf
         policy = presets.set_active(data_dir(), scope, key, [], False)
         return "Tous les presets désactivés pour " + scope + "."
 
-    if name == "temp":
+    if name in ("grant", "temp", "temporary"):
         target = words[1] if len(words) > 1 else ""
-        if not target:
-            return "Usage : /preset temp NOM [minutes]"
-        minutes = int(words[2]) if len(words) > 2 and words[2].isdigit() else 5
+        minutes = _duration(words[2]) if len(words) > 2 else 5
+        if not target or minutes is None or minutes > presets.MAX_GRANT_MINUTES:
+            return "Usage : /preset grant NOM [15m|2h] (max 1440 min)"
         try:
-            policy = presets.set_temporary(data_dir(), "session", key, target, minutes)
+            policy = presets.grant(data_dir(), scope, key, target, minutes)
         except ValueError as error:
             return str(error)
+        expiry = policy.get("temporary", {}).get(target, "(inconnue)")
         return (
-            "Approbation temporaire accordée pour le preset " + target + " (" + str(minutes) + " min). "
-            + presets.instruction_text(policy)
+            "Approbation temporaire pour le preset " + target + " (" + str(minutes) + " min) jusqu'au " + expiry + ". "
+            "L'agent en cours peut terminer ; aucun nouvel agent n'utilisera ce preset après expiration."
+        )
+
+    if name == "revoke":
+        target = words[1] if len(words) > 1 else None
+        policy = presets.revoke(data_dir(), scope, key, target)
+        return (
+            "Activation temporaire révoquée (" + scope + "). Presets actifs : "
+            + (", ".join(policy["names"]) or "(aucun)") + "."
         )
 
     if name == "request":
@@ -204,8 +223,8 @@ def register(ctx):
     ctx.register_command(
         "preset",
         handler=_preset,
-        description="List or toggle model presets, or request/answer a temporary approval",
-        args_hint="[name|off|inherit|temp NAME [MIN]|request NAME [MIN]|requests|approve|refuse]",
+        description="List, toggle, time-grant model presets, or request/answer a temporary approval",
+        args_hint="[name|off|inherit|grant NAME 15m|revoke NAME|request NAME [MIN]|requests|approve|refuse]",
     )
     ctx.register_tool(
         name="preset_request",

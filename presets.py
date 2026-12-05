@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,7 @@ from uuid import uuid4
 
 STATE_FILE = "presets.json"
 PRESET_ACTION = "preset.activate"
+MAX_GRANT_MINUTES = 1440
 
 DEFAULT_PRESETS: dict[str, dict[str, Any]] = {
     "gratuit": {
@@ -36,39 +38,29 @@ DEFAULT_PRESETS: dict[str, dict[str, Any]] = {
         ],
         "deny_reason": "Preset opencode : seuls HY4 Flash et DeepSeek 4.1 Flash (OpenCodeGo) sont autorisés.",
     },
-    "local": {
-        "description": "Modèles locaux uniquement, aucun modèle distant ; un seul modèle à la fois",
-        "default": "ollama/qwen3-coder:30b",
-        "allow": ["ollama/qwen3-coder:30b"],
-        "instructions": [
-            "Aucun modèle distant : les données restent sur la machine.",
-            "Un seul modèle local à la fois : ne lance pas deux inférences en parallèle.",
-        ],
-        "deny_reason": "Le preset local n'autorise aucun modèle distant.",
-    },
-    "mistral": {
-        "description": "Modèles Mistral et compagnie via ACP uniquement, pas l'API Mistral",
-        "default": "acp-vibe/deepseek-v4-1-flash-1017",
+    "pro": {
+        "description": "Tous les modèles OpenCodeGo Pro/expérimentaux, à activer temporairement",
+        "default": "opencode-go/glm-5.3-flash",
         "allow": [
-            "acp-vibe/deepseek-v4-1-flash-1017",
-            "acp-vibe/mistral-large-4-0",
-            "acp-vibe/zai-glm-5-3",
-            "acp-vibe/zai-glm-5-3-flash",
+            "opencode-go/deepseek-v4-pro", "opencode-go/deepseek-v4.1-flash",
+            "opencode-go/gemini-4-argon", "opencode-go/glm-5.3", "opencode-go/glm-5.3-flash",
+            "opencode-go/glm-5.4", "opencode-go/gpt-5.6-luna", "opencode-go/gpt-6-luna",
+            "opencode-go/hy3", "opencode-go/hy4", "opencode-go/hy4-flash", "opencode-go/hy4-preview",
+            "opencode-go/kimi-k3", "opencode-go/kimi-k3.1-pro", "opencode-go/longcat-2.5",
+            "opencode-go/mimo-v2.6-flash", "opencode-go/mimo-v2.6-pro", "opencode-go/minimax-m3",
+            "opencode-go/minimax-m3.1-flash", "opencode-go/minimax-m4", "opencode-go/qwen3.7-plus",
+            "opencode-go/qwen3.8-flash", "opencode-go/qwen3.8-max", "opencode-go/step-5",
+            "opencode-go/claude-haiku-5-5", "openai/gpt-5.5-pro",
         ],
-        "instructions": [
-            "Utilise les modèles via ACP (acp-vibe), pas l'API Mistral directe.",
-            "DeepSeek 4.1 Flash ACP est le modèle par défaut de ce preset.",
-        ],
-        "deny_reason": "Preset mistral : seuls les modèles ACP (acp-vibe) sont autorisés.",
+        "instructions": ["Professional models are only allowed when the user activates this preset."],
+        "deny_reason": "Ce modèle ne fait pas partie des presets actifs.",
     },
     "pro-opencode": {
         "description": "Modèles Pro payants d'OpenCodeGo, à activer temporairement",
         "default": "opencode-go/deepseek-v4-pro",
         "allow": [
-            "opencode-go/deepseek-v4-pro",
-            "opencode-go/kimi-k3.1-pro",
-            "opencode-go/mimo-v2.6-pro",
-            "opencode-go/glm-5.3-flash",
+            "opencode-go/deepseek-v4-pro", "opencode-go/kimi-k3.1-pro",
+            "opencode-go/mimo-v2.6-pro", "opencode-go/glm-5.3-flash",
         ],
         "instructions": [
             "Modèles Pro OpenCodeGo, plus chers : ne les utilise que pendant la fenêtre d'activation temporaire.",
@@ -85,6 +77,33 @@ DEFAULT_PRESETS: dict[str, dict[str, Any]] = {
             "Ne lance pas de nouvel agent Pro après l'expiration de l'activation temporaire.",
         ],
         "deny_reason": "Preset pro-mistral : activation temporaire requise pour utiliser ces modèles ACP Pro.",
+    },
+    "local": {
+        "description": "Modèles locaux uniquement, aucun modèle distant ; un seul modèle à la fois",
+        "default": "bazzite/gpt-oss-20b-MXFP4",
+        "allow": [
+            "bazzite/gpt-oss-20b-MXFP4", "bazzite/OpenAI-20B-NEOPlus-Uncensored-IQ4_NL",
+            "bazzite/Nanbeige4.2-3B-Q4_K_M", "bazzite/TwIL-8B-Q4_K_M-balanced",
+            "bazzite/Inkling-2-Mini-UD-Q3_K_XL", "ollama/qwen3-coder:30b",
+        ],
+        "instructions": [
+            "Aucun modèle distant : les données restent sur la machine.",
+            "Un seul modèle local à la fois : ne lance pas deux inférences en parallèle.",
+        ],
+        "deny_reason": "Le preset local n'autorise aucun modèle distant.",
+    },
+    "mistral": {
+        "description": "Modèles Mistral et compagnie via ACP uniquement, pas l'API Mistral",
+        "default": "acp-vibe/deepseek-v4-1-flash-1017",
+        "allow": [
+            "acp-vibe/deepseek-v4-1-flash-1017", "acp-vibe/mistral-large-4-0",
+            "acp-vibe/zai-glm-5-3", "acp-vibe/zai-glm-5-3-flash",
+        ],
+        "instructions": [
+            "Utilise les modèles via ACP (acp-vibe), pas l'API Mistral directe.",
+            "DeepSeek 4.1 Flash ACP est le modèle par défaut de ce preset.",
+        ],
+        "deny_reason": "Preset mistral : seuls les modèles ACP (acp-vibe) sont autorisés.",
     },
 }
 
@@ -131,6 +150,77 @@ def save_state(data_dir: Path | str, state: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _parse_expiry(value: Any) -> datetime | None:
+    if not value:
+        return None
+    try:
+        text = str(value)
+        if text.endswith("Z"):
+            text = text[:-1] + "+00:00"
+        parsed = datetime.fromisoformat(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed
+    except (TypeError, ValueError):
+        return None
+
+
+def _temporary_names(state: dict[str, Any], override: dict[str, Any] | None, now: datetime) -> list[str]:
+    if not override:
+        return []
+    names = []
+    for name, raw_expiry in (override.get("temporary") or {}).items():
+        expiry = _parse_expiry(raw_expiry)
+        if name in state["presets"] and expiry is not None and expiry > now:
+            names.append(name)
+    return names
+
+
+def grant(data_dir: Path | str, scope: str, key: str, name: str, minutes: int) -> dict[str, Any]:
+    """Time-limited grant for one preset (Oracle's original mechanism)."""
+    minutes = int(minutes)
+    if minutes <= 0 or minutes > MAX_GRANT_MINUTES:
+        raise ValueError("Grant duration must be between 1 and 1440 minutes")
+    state = load_state(data_dir)
+    if name not in state["presets"]:
+        raise ValueError("Unknown preset: " + name)
+    bucket = state["sessions"] if scope == "session" else state["projects"]
+    override = dict(bucket.get(key) or {})
+    if not override.get("presets"):
+        override["presets"] = [state.get("default_preset", "opencode")]
+    override["enabled"] = True
+    temporary = dict(override.get("temporary") or {})
+    temporary[name] = (_now() + timedelta(minutes=minutes)).isoformat()
+    override["temporary"] = temporary
+    bucket[key] = override
+    save_state(data_dir, state)
+    return resolve(data_dir, key if scope == "session" else "", key if scope == "project" else "")
+
+
+def revoke(data_dir: Path | str, scope: str, key: str, name: str | None = None) -> dict[str, Any]:
+    state = load_state(data_dir)
+    bucket = state["sessions"] if scope == "session" else state["projects"]
+    override = bucket.get(key)
+    if override is None:
+        return resolve(data_dir, key if scope == "session" else "", key if scope == "project" else "")
+    temporary = dict(override.get("temporary") or {})
+    if name is None:
+        temporary.clear()
+    else:
+        temporary.pop(name, None)
+    if temporary:
+        override["temporary"] = temporary
+    else:
+        override.pop("temporary", None)
+    bucket[key] = override
+    save_state(data_dir, state)
+    return resolve(data_dir, key if scope == "session" else "", key if scope == "project" else "")
+
+
 def model_key(model: str) -> str:
     text = str(model or "").strip().lower()
     for sep in ("/", ":"):
@@ -174,9 +264,13 @@ def active_names(state: dict[str, Any], override: dict[str, Any] | None, now: fl
     if override is not None:
         if override.get("enabled") is False:
             return []
-        names = override.get("presets", [])
+        names = list(override.get("presets") or []) + _temporary_names(
+            state, override, datetime.fromtimestamp((now if now is not None else time.time() * 1000) / 1000, timezone.utc)
+        )
+        if not names and override.get("temporary"):
+            names = [state.get("default_preset", "opencode")]
     else:
-        names = [state.get("default_preset", "gratuit")]
+        names = [state.get("default_preset", "opencode")]
     presets = state["presets"]
     seen: list[str] = []
     for name in names or []:
@@ -187,16 +281,24 @@ def active_names(state: dict[str, Any], override: dict[str, Any] | None, now: fl
 
 def resolve(data_dir: Path | str, session_id: str = "", directory: str = "", now: float | None = None) -> dict[str, Any]:
     state = load_state(data_dir)
+    moment = now if now is not None else time.time() * 1000
     override = None
     source = "default"
     session_override = state["sessions"].get(session_id) if session_id else None
-    if session_override is not None and not is_expired(session_override, now):
+    if session_override is not None and not is_expired(session_override, moment):
         override = session_override
         source = "session"
     elif directory and directory in state["projects"]:
         override = state["projects"][directory]
         source = "project"
-    names = active_names(state, override, now)
+    names = active_names(state, override, moment)
+    temporary: dict[str, str] = {}
+    if override:
+        moment_dt = datetime.fromtimestamp(moment / 1000, timezone.utc)
+        for name, raw_expiry in (override.get("temporary") or {}).items():
+            expiry = _parse_expiry(raw_expiry)
+            if expiry is not None and expiry > moment_dt:
+                temporary[name] = expiry.isoformat()
     presets = [state["presets"][name] for name in names]
     instructions: list[str] = []
     for preset in presets:
@@ -217,6 +319,7 @@ def resolve(data_dir: Path | str, session_id: str = "", directory: str = "", now
         "presets": {name: state["presets"][name] for name in names},
         "state": state,
         "expires_at": override.get("expires_at") if override else None,
+        "temporary": temporary,
         "requests": pending_requests(state, session_id),
     }
 
@@ -224,18 +327,18 @@ def resolve(data_dir: Path | str, session_id: str = "", directory: str = "", now
 def set_active(data_dir: Path | str, scope: str, key: str, names: list[str], enabled: bool = True) -> dict[str, Any]:
     state = load_state(data_dir)
     bucket = state["sessions"] if scope == "session" else state["projects"]
+    previous = bucket.get(key) or {}
     bucket[key] = {
         "presets": list(dict.fromkeys(names)),
         "enabled": enabled,
         "expires_at": None,
+        "temporary": previous.get("temporary", {}),
     }
     save_state(data_dir, state)
     return resolve(data_dir, key if scope == "session" else "", key if scope == "project" else "")
 
 
-def set_temporary(
-    data_dir: Path | str, scope: str, key: str, name: str, minutes: int = 5
-) -> dict[str, Any]:
+def set_temporary(data_dir: Path | str, scope: str, key: str, name: str, minutes: int = 5) -> dict[str, Any]:
     """Approve a preset for the current session only, until `expires_at`."""
     state = load_state(data_dir)
     if name not in state["presets"]:
@@ -244,10 +347,12 @@ def set_temporary(
     current = active_names(state, bucket.get(key))
     names = list(dict.fromkeys(current + [name]))
     duration = int(minutes) if int(minutes) > 0 else 5
+    previous = bucket.get(key) or {}
     bucket[key] = {
         "presets": names,
         "enabled": True,
         "expires_at": time.time() * 1000 + duration * 60_000,
+        "temporary": previous.get("temporary", {}),
     }
     save_state(data_dir, state)
     return resolve(data_dir, key if scope == "session" else "", key if scope == "project" else "")
@@ -295,10 +400,12 @@ def reply_request(data_dir: Path | str, request_id: str, decision: str) -> dict[
         key = str(request.get("session") or "local")
         current = active_names(state, state["sessions"].get(key))
         names = list(dict.fromkeys(current + [request["preset"]]))
+        previous = state["sessions"].get(key) or {}
         state["sessions"][key] = {
             "presets": names,
             "enabled": True,
             "expires_at": time.time() * 1000 + int(request.get("minutes", 5)) * 60_000,
+            "temporary": previous.get("temporary", {}),
         }
     else:
         request["status"] = "rejected"
@@ -331,10 +438,7 @@ def refusal_text(policy: dict[str, Any], model: str) -> str:
     return (
         "Refusé par la politique des presets actifs ("
         + ", ".join(policy["names"])
-        + ") : "
-        + model
-        + " n'est pas autorisé. "
-        + tail
+        + ") : " + model + " n'est pas autorisé. " + tail
     )
 
 
@@ -370,12 +474,20 @@ def instruction_text(policy: dict[str, Any]) -> str:
         lines.extend("- " + line for line in policy["instructions"])
     lines.append("Modèles autorisés : " + (", ".join(policy["allowed"]) or "(aucun)") + ".")
     if any("*" in model or "?" in model for model in policy["allowed"]):
-        lines.append("Les motifs avec * ou ? sont des jokers : tous les modèles correspondants sont autorisés, y compris les nouveaux.")
+        lines.append(
+            "Les motifs avec * ou ? sont des jokers : tous les modèles correspondants sont autorisés, y compris les nouveaux."
+        )
     if policy.get("expires_at"):
         lines.append(
             "Activation temporaire jusqu'au "
             + time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(policy["expires_at"] / 1000))
             + " : l'agent en cours peut terminer ; aucun nouvel agent n'utilisera ces modèles après expiration."
+        )
+    if policy.get("temporary"):
+        lines.append(
+            "Approbation temporaire : "
+            + ", ".join(name + " jusqu'au " + expiry for name, expiry in policy["temporary"].items())
+            + ". L'agent en cours peut terminer ; aucun nouvel agent après expiration."
         )
     lines.append("Utilise /preset pour changer de preset ou demander une activation temporaire.")
     return "\n".join(lines)
