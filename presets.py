@@ -6,6 +6,7 @@ The state file lives in the plugin's own data root, never in the install tree.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatchcase
@@ -16,6 +17,9 @@ from uuid import uuid4
 STATE_FILE = "presets.json"
 PRESET_ACTION = "preset.activate"
 MAX_GRANT_MINUTES = 1440
+FALLBACK_DEFAULT_PRESET = "opencode"
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_PRESETS: dict[str, dict[str, Any]] = {
     "gratuit": {
@@ -130,7 +134,11 @@ def load_state(data_dir: Path | str) -> dict[str, Any]:
         return default_state()
     state = default_state()
     if isinstance(data.get("presets"), dict):
-        state["presets"] = data["presets"]
+        # Merge persisted presets over the shipped defaults: new built-in
+        # presets appear on upgrades, while persisted customisations and
+        # custom presets are kept as-is.
+        for name, preset in data["presets"].items():
+            state["presets"][name] = preset
     if isinstance(data.get("default_preset"), str):
         state["default_preset"] = data["default_preset"]
     if isinstance(data.get("sessions"), dict):
@@ -139,6 +147,19 @@ def load_state(data_dir: Path | str) -> dict[str, Any]:
         state["projects"] = data["projects"]
     if isinstance(data.get("requests"), dict):
         state["requests"] = data["requests"]
+    if state["default_preset"] not in state["presets"]:
+        missing = state["default_preset"]
+        fallback = (
+            FALLBACK_DEFAULT_PRESET
+            if FALLBACK_DEFAULT_PRESET in state["presets"]
+            else next(iter(state["presets"]), "")
+        )
+        logger.warning(
+            "default_preset %r is missing from presets; falling back to %r",
+            missing,
+            fallback,
+        )
+        state["default_preset"] = fallback
     return state
 
 
