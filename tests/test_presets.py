@@ -1,3 +1,4 @@
+import json
 import sys
 import tempfile
 import time
@@ -7,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from presets import (
+    DEFAULT_PRESETS,
     active_names,
     create_request,
     grant,
@@ -126,6 +128,84 @@ class PresetsTests(unittest.TestCase):
         self.assertIn("bazzite/gpt-oss-20b-MXFP4", state["presets"]["local"]["allow"])
         self.assertIn("pro-opencode", state["presets"])
         self.assertIn("pro-mistral", state["presets"])
+
+    def _write_state(self, data):
+        (Path(self.dir) / "presets.json").write_text(json.dumps(data), encoding="utf-8")
+
+    def test_legacy_partial_state_merges_shipped_presets(self):
+        custom = {
+            "description": "Preset maison",
+            "default": "local/custom",
+            "allow": ["local/custom"],
+            "instructions": ["Custom"],
+            "deny_reason": "Custom",
+        }
+        customised_gratuit = {
+            "description": "Gratuit personnalise",
+            "default": "opencode-go/hy4-flash-free",
+            "allow": ["opencode-go/*-free"],
+        }
+        self._write_state({
+            "presets": {
+                "gratuit": customised_gratuit,
+                "local": DEFAULT_PRESETS["local"],
+                "perso": custom,
+            },
+        })
+
+        state = load_state(self.dir)
+        for name in DEFAULT_PRESETS:
+            self.assertIn(name, state["presets"])
+        self.assertIn("opencode", state["presets"])
+        self.assertIn("pro-opencode", state["presets"])
+        self.assertIn("pro-mistral", state["presets"])
+        self.assertEqual(state["presets"]["perso"], custom)
+        self.assertEqual(state["presets"]["gratuit"], customised_gratuit)
+        self.assertEqual(state["default_preset"], "opencode")
+
+        policy = resolve(self.dir)
+        self.assertEqual(policy["names"], ["opencode"])
+        self.assertTrue(policy["enabled"])
+        self.assertIn("opencode-go/hy4-flash", policy["allowed"])
+
+    def test_legacy_state_toggle_opencode(self):
+        self._write_state({
+            "default_preset": "local",
+            "presets": {
+                "gratuit": DEFAULT_PRESETS["gratuit"],
+                "local": DEFAULT_PRESETS["local"],
+            },
+        })
+        state = load_state(self.dir)
+        self.assertIn("opencode", state["presets"])
+        self.assertIn("pro-opencode", state["presets"])
+        self.assertIn("pro-mistral", state["presets"])
+
+        set_active(self.dir, "session", "ses_1", ["local"], True)
+        policy = toggle(self.dir, "session", "ses_1", "opencode")
+        self.assertEqual(policy["names"], ["local", "opencode"])
+        self.assertIn("opencode-go/hy4-flash", policy["allowed"])
+
+        policy = toggle(self.dir, "session", "ses_1", "opencode")
+        self.assertEqual(policy["names"], ["local"])
+
+    def test_missing_default_preset_falls_back_to_opencode(self):
+        self._write_state({
+            "default_preset": "preset_disparu",
+            "presets": {
+                "gratuit": DEFAULT_PRESETS["gratuit"],
+                "local": DEFAULT_PRESETS["local"],
+            },
+        })
+        with self.assertLogs("presets", level="WARNING") as logs:
+            state = load_state(self.dir)
+        self.assertEqual(state["default_preset"], "opencode")
+        self.assertTrue(any("preset_disparu" in line for line in logs.output))
+
+        policy = resolve(self.dir)
+        self.assertEqual(policy["names"], ["opencode"])
+        self.assertTrue(policy["enabled"])
+        self.assertIn("opencode-go/hy4-flash", policy["allowed"])
 
 
 if __name__ == "__main__":
